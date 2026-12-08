@@ -259,3 +259,132 @@ def build_slide_clip(path: str, slide_dur: float, slide_idx: int, total_slides: 
             if fw > 8:
                 draw.rounded_rectangle([bx1, by1, bx1 + fw, by2], radius=10, fill=(56, 189, 248))
             rem = max(0.0, slide_dur - t)
+draw_text_center(draw, f"Next in {rem:.0f}s...", 1028, font_sub, width, fill=(241, 245, 249), max_chars=40)
+else:
+draw_text_center(draw, f"[ {slide_idx + 1} / {total_slides} ]", 145, font_badge, width, fill=(56, 189, 248), max_chars=20)
+draw_text_center(draw, hook_text, 215, font_hook, width, fill=(255, 240, 80), max_chars=24)
+bx1, by1, bx2, by2 = 140, 1545, 940, 1567
+draw.rounded_rectangle([bx1, by1, bx2, by2], radius=11, fill=(51, 65, 85))
+fw = int((bx2 - bx1) * min(t / slide_dur, 1.0))
+if fw > 8:
+draw.rounded_rectangle([bx1, by1, bx1 + fw, by2], radius=11, fill=(56, 189, 248))
+rem = max(0.0, slide_dur - t)
+if slide_idx == total_slides - 1 and t >= slide_dur - 2.5:
+footer = "Did you catch all 3? Watch again! 🔁"
+f_color = (56, 189, 248)
+else:
+footer = f"Keep watching... ({rem:.1f}s)"
+f_color = (248, 250, 252)
+draw_text_center(draw, footer, 1605, font_sub, width, fill=f_color, max_chars=30)
+return np.array(base)
+return VideoClip(make_frame, duration=slide_dur)
+def get_images(folder: str, include_done: bool = False):
+exts = (".png", ".jpg", ".jpeg", ".webp", "*.gif")
+files = []
+for ext in exts:
+files.extend(glob.glob(os.path.join(folder, ext)))
+if include_done:
+files.extend(glob.glob(os.path.join(folder, "done", ext)))
+files.sort()
+return files
+def move_to_done(file_paths: list[str]):
+"""使用済み画像を各フォルダ内の done/ に移動"""
+for p in file_paths:
+parent = os.path.dirname(p)
+if os.path.basename(parent) == "done":
+continue
+done_dir = os.path.join(parent, "done")
+os.makedirs(done_dir, exist_ok=True)
+dest = os.path.join(done_dir, os.path.basename(p))
+if os.path.exists(dest):
+base, ext = os.path.splitext(os.path.basename(p))
+dest = os.path.join(done_dir, f"{base}_{datetime.now().strftime('%H%M%S')}{ext}")
+shutil.move(p, dest)
+def main():
+mode = os.environ.get("VIDEO_MODE", "short")  # "short", "long", "mega_long"
+long_sec = float(os.environ.get("LONG_SEC_PER_IMAGE", "25"))
+include_done = os.environ.get("INCLUDE_DONE", "false").lower() == "true"
+os.makedirs("outputs", exist_ok=True)
+date_tag = datetime.now().strftime("%Y%m%d_%H%M")
+generated_count = 0
+used_files_to_move = []
+if mode == "mega_long":
+# 全4ジャンルミックス特大まとめロング動画（16:9）
+mixed_items = []
+for folder, cfg in GENRE_CONFIG.items():
+if not os.path.isdir(folder):
+continue
+for p in get_images(folder, include_done=include_done):
+mixed_items.append((p, cfg))
+if not mixed_items:
+raise RuntimeError("特大まとめ動画用の画像が見つかりませんでした。")
+random.shuffle(mixed_items)
+clips = []
+for idx, (p, cfg) in enumerate(mixed_items):
+hook = random.choice(cfg["hooks"])
+clip = build_slide_clip(p, long_sec, idx, len(mixed_items), hook, is_long=True)
+bgm_seg = f"bgm_mix_{idx}.wav"
+generate_bgm(bgm_seg, long_sec, cfg["bgm"])
+clips.append(clip.with_audio(AudioFileClip(bgm_seg)))
+used_files_to_move.append(p)
+final = concatenate_videoclips(clips, method="compose")
+base_out = f"outputs/MEGALONG16x9_ALL_MIX_{date_tag}"
+final.write_videofile(f"{base_out}.mp4", fps=FPS, codec="libx264", audio_codec="aac", preset="fast")
+all_tags = "#opticalillusion #trickart #memes #animals #brainteaser #mindblown #compilation #viral"
+save_social_post_txt(
+f"{base_out}.txt",
+"Ultimate Brain-Bending Illusions, Trick Art, Memes & Amazing Animals! 🤯",
+"Ultimate Visual & Meme Compilation",
+all_tags,
+is_long=True,
+count=len(mixed_items)
+)
+generated_count += 1
+else:
+is_long = (mode == "long")
+for folder, cfg in GENRE_CONFIG.items():
+if not os.path.isdir(folder):
+continue
+files = get_images(folder, include_done=include_done)
+if not files:
+continue
+label = cfg["label"]
+hook = random.choice(cfg["hooks"])
+if not is_long:
+chunks = [files[i:i + 3] for i in range(0, len(files), 3)]
+slide_dur = cfg["short_sec"]
+for idx, chunk in enumerate(chunks, start=1):
+clips = [
+build_slide_clip(p, slide_dur, i, len(chunk), hook, is_long=False)
+for i, p in enumerate(chunk)
+]
+video = concatenate_videoclips(clips, method="compose")
+bgm_path = f"bgm_{label}_{idx}.wav"
+generate_bgm(bgm_path, video.duration, cfg["bgm"])
+final = video.with_audio(AudioFileClip(bgm_path))
+base_out = f"outputs/SHORT_{label}{date_tag}{idx:02d}"
+final.write_videofile(f"{base_out}.mp4", fps=FPS, codec="libx264", audio_codec="aac", preset="fast")
+save_social_post_txt(f"{base_out}.txt", hook, cfg["title_tag"], cfg["hashtags"], is_long=False, count=len(chunk))
+used_files_to_move.extend(chunk)
+generated_count += 1
+else:
+clips = [
+build_slide_clip(p, long_sec, i, len(files), hook, is_long=True)
+for i, p in enumerate(files)
+]
+video = concatenate_videoclips(clips, method="compose")
+bgm_path = f"bgm_long_{label}.wav"
+generate_bgm(bgm_path, video.duration, cfg["bgm"])
+final = video.with_audio(AudioFileClip(bgm_path))
+base_out = f"outputs/LONG16x9_{label}_{date_tag}"
+final.write_videofile(f"{base_out}.mp4", fps=FPS, codec="libx264", audio_codec="aac", preset="fast")
+save_social_post_txt(f"{base_out}.txt", hook, cfg["title_tag"], cfg["hashtags"], is_long=True, count=len(files))
+used_files_to_move.extend(files)
+generated_count += 1
+if generated_count == 0:
+raise RuntimeError("未使用の画像が見つかりませんでした。各フォルダに画像をアップロードするか、include_done を true にしてください。")
+# 使用済み画像を done/ フォルダへ移動
+move_to_done(used_files_to_move)
+print(f"合計 {generated_count} 本の動画と投稿テキストを生成し、使用済み画像を done/ に移動しました！")
+if name == "main":
+main()
