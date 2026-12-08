@@ -24,12 +24,12 @@ def generate_script(topic: str) -> list[dict]:
     ]
     """
     response = client.models.generate_content(
-    model="gemini-3.5-flash-lite",
+        model="gemini-3.5-flash-lite",
         contents=prompt,
     )
     text = response.text.strip()
     if text.startswith("```"):
-        text = text.split("\n", 1)[1].rsplit("```", 1)[0].strip()
+        text = text.split("\n", 1).rsplit("```", 1)[0].strip()
     return json.loads(text)
 
 async def generate_audio(text: str, output_path: str):
