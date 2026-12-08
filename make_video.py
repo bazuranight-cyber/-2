@@ -1,98 +1,104 @@
 import os
-import json
-import asyncio
-import textwrap
-from google import genai
-import edge_tts
-from PIL import Image, ImageDraw, ImageFont
-from moviepy import AudioFileClip, ImageClip, concatenate_videoclips
+import glob
+import random
+import numpy as np
+from scipy.io import wavfile
+from PIL import Image, ImageFilter, ImageEnhance, ImageOps
+from moviepy import ImageClip, AudioFileClip
 
-# 設定
 WIDTH, HEIGHT = 1080, 1920
-FONT_PATH = "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc"
-VOICE = "ja-JP-NanamiNeural"  # 日本語女性ボイス（男性は ja-JP-KeitaNeural）
+FPS = 30
+DURATION = 15.0  # 15秒無限ループ
 
-def generate_script(topic: str) -> list[dict]:
-    client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
-    prompt = f"""
-    テーマ「{topic}」について、YouTubeショート・TikTok向けの30秒〜45秒の解説動画の台本を作成してください。
-    以下のJSON配列形式のみを出力してください（マークダウン記法や余計な説明は不要）。
-    スライドは4〜6枚程度に分け、1スライドあたりのナレーションは40〜60文字程度にしてください。
-    [
-      {{"title": "スライドの見出し（15文字以内）", "narration": "読み上げるセリフ", "subtitle": "画面に表示する要約テロップ（30文字以内）"}},
-      ...
-    ]
-    """
-    response = client.models.generate_content(
-        model="gemini-3.5-flash-lite",
-        contents=prompt,
-    )
-    text = response.text.strip()
-    if text.startswith("```"):
-        text = text.split("\n", 1).rsplit("```", 1)[0].strip()
-    return json.loads(text)
+def generate_abyss_ambient_bgm(filename: str, duration: float, sample_rate: int = 44100):
+    """「深い穴・錯覚」に合う、脳裏に残るミステリアスなアンビエントBGM（15秒完全ループ）"""
+    t = np.linspace(0, duration, int(sample_rate * duration), endpoint=False)
+    
+    # 重厚な低音ドローン（C2: 65.41Hz + 66.10Hz の微細なうなり）
+    drone1 = 0.28 * np.sin(2 * np.pi * 65.41 * t)
+    drone2 = 0.22 * np.sin(2 * np.pi * 66.10 * t)
+    sub_fifth = 0.14 * np.sin(2 * np.pi * 98.00 * t)  # G2（完全五度）
+    
+    # 脳裏に焼き付くミニマル反復フレーズ（Cマイナー・ミステリアス音階：3秒周期×5回＝15秒）
+    # C4, Eb4, G4, Ab4, G4, Eb4 (0.5秒ずつ = 3.0秒ループ)
+    notes = [261.63, 311.13, 392.00, 415.30, 392.00, 311.13]
+    step_dur = 0.5
+    melody = np.zeros_like(t)
+    
+    for i, start_t in enumerate(np.arange(0, duration, step_dur)):
+        freq = notes[i % len(notes)]
+        idx_start = int(start_t * sample_rate)
+        idx_end = min(int((start_t + step_dur) * sample_rate), len(t))
+        seg_t = t[idx_start:idx_end] - start_t
+        # 柔らかく立ち上がり余韻が残るベル音
+        env = np.exp(-4.8 * seg_t) * (1 - np.exp(-60 * seg_t))
+        # 基音＋優しい倍音
+        tone = np.sin(2 * np.pi * freq * seg_t) + 0.25 * np.sin(2 * np.pi * (freq * 2) * seg_t)
+        melody[idx_start:idx_end] += 0.13 * env * tone
 
-async def generate_audio(text: str, output_path: str):
-    communicate = edge_tts.Communicate(text, VOICE, rate="+15%")
-    await communicate.save(output_path)
+    audio = drone1 + drone2 + sub_fifth + melody
+    
+    # 無限ループ時に継ぎ目ノイズが一切出ないクロスフェード処理
+    fade_len = int(0.15 * sample_rate)
+    audio[:fade_len] *= np.linspace(0, 1, fade_len)
+    audio[-fade_len:] *= np.linspace(1, 0, fade_len)
+    
+    audio = np.clip(audio, -1.0, 1.0)
+    wavfile.write(filename, sample_rate, (audio * 32767).astype(np.int16))
 
-def create_slide_image(index: int, total: int, title: str, subtitle: str, output_path: str):
-    # 背景色（落ち着いたダークグラデーション風単色）
-    img = Image.new("RGB", (WIDTH, HEIGHT), color=(22, 27, 34))
-    draw = ImageDraw.Draw(img)
+def find_illusion_image() -> str:
+    patterns = ["*.png", "*.jpg", "*.jpeg", "*.webp", "**/*.png", "**/*.jpg", "**/*.jpeg"]
+    files = []
+    for p in patterns:
+        files.extend(glob.glob(p, recursive=True))
+    valid = [f for f in files if not f.startswith(".") and "frame_" not in f and "output" not in f]
+    if not valid:
+        raise FileNotFoundError("画像が見つかりません。リポジトリに画像をアップロードしてください。")
+    # 最新の画像を優先して選択
+    valid.sort(key=os.path.getmtime, reverse=True)
+    return valid[0]
 
-    # 上部アクセントバー
-    draw.rectangle([80, 220, 1000, 232], fill=(56, 189, 248))
+def main():
+    img_path = find_illusion_image()
+    print(f"使用画像: {img_path}")
 
-    font_page = ImageFont.truetype(FONT_PATH, 42)
-    font_title = ImageFont.truetype(FONT_PATH, 72)
-    font_sub = ImageFont.truetype(FONT_PATH, 58)
+    generate_abyss_ambient_bgm("bgm.wav", DURATION)
 
-    # ページ番号
-    draw.text((80, 150), f"POINT {index + 1} / {total}", font=font_page, fill=(148, 163, 184))
+    base_img = Image.open(img_path).convert("RGB")
+    
+    # 1. 背景：同系色の深いダークブラー（錯覚アートの立体感を邪魔しない暗さ）
+    bg_img = base_img.resize((WIDTH, HEIGHT), Image.Resampling.LANCZOS).filter(ImageFilter.GaussianBlur(45))
+    bg_array = (np.array(bg_img) * 0.30).astype(np.uint8)
+    frame = Image.fromarray(bg_array)
 
-    # タイトル描画（自動折り返し）
-    wrapped_title = "\n".join(textwrap.wrap(title, width=13))
-    draw.multiline_text((80, 300), wrapped_title, font=font_title, fill=(255, 255, 255), spacing=24)
+    # 2. メイン錯覚画像：横幅いっぱいに拡大＋高精細シャープネス＆コントラスト補正
+    aspect = base_img.height / base_img.width
+    target_w = 1040
+    target_h = min(int(target_w * aspect), 1550)
+    main_illusion = base_img.resize((target_w, target_h), Image.Resampling.LANCZOS)
+    main_illusion = main_illusion.filter(ImageFilter.UnsharpMask(radius=1.5, percent=130, threshold=3))
+    main_illusion = ImageEnhance.Contrast(main_illusion).enhance(1.08)
 
-    # テロップ背景ボックス
-    box_top = 1150
-    draw.rounded_rectangle([60, box_top, 1020, 1520], radius=30, fill=(30, 41, 59), outline=(56, 189, 248), width=4)
+    # 3. 立体感を引き立てる極細のダークフレーム枠を追加
+    framed_illusion = ImageOps.expand(main_illusion, border=4, fill=(35, 40, 48))
+    fw, fh = framed_illusion.size
 
-    # 字幕テキスト描画（中央揃え風）
-    wrapped_sub = "\n".join(textwrap.wrap(subtitle, width=15))
-    draw.multiline_text((110, box_top + 60), wrapped_sub, font=font_sub, fill=(248, 250, 252), spacing=22)
+    # 完全中央に静止配置（ズーム・揺れ一切なし）
+    paste_x = (WIDTH - fw) // 2
+    paste_y = (HEIGHT - fh) // 2
+    frame.paste(framed_illusion, (paste_x, paste_y))
 
-    img.save(output_path)
+    video = ImageClip(np.array(frame)).with_duration(DURATION)
+    audio = AudioFileClip("bgm.wav")
+    final = video.with_audio(audio)
 
-async def main():
-    topic = os.environ.get("VIDEO_TOPIC", "知らないと損する睡眠の豆知識")
-    print(f"テーマ: {topic}")
-
-    scenes = generate_script(topic)
-    clips = []
-
-    for i, scene in enumerate(scenes):
-        audio_file = f"audio_{i}.mp3"
-        image_file = f"slide_{i}.png"
-
-        await generate_audio(scene["narration"], audio_file)
-        create_slide_image(i, len(scenes), scene["title"], scene["subtitle"], image_file)
-
-        audio_clip = AudioFileClip(audio_file)
-        # 音声の長さに少し余白(0.3秒)を足す
-        duration = audio_clip.duration + 0.3
-        image_clip = ImageClip(image_file).with_duration(duration).with_audio(audio_clip)
-        clips.append(image_clip)
-
-    final_video = concatenate_videoclips(clips, method="compose")
-    final_video.write_videofile(
+    final.write_videofile(
         "output_short.mp4",
-        fps=30,
+        fps=FPS,
         codec="libx264",
         audio_codec="aac",
         preset="fast"
     )
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    main()
