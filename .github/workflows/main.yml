@@ -2,11 +2,6 @@ name: Generate Short Video
 
 on:
   workflow_dispatch:
-    inputs:
-      topic:
-        description: '動画のテーマを入力してください'
-        required: true
-        default: '朝スッキリ起きるための3つの習慣'
 
 jobs:
   build-video:
@@ -20,19 +15,16 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: Install Japanese fonts and FFmpeg
+      - name: Install Fonts and FFmpeg
         run: |
           sudo apt-get update
-          sudo apt-get install -y fonts-noto-cjk ffmpeg
+          sudo apt-get install -y fonts-dejavu-core ffmpeg
 
       - name: Install Python packages
         run: |
-          pip install google-genai edge-tts pillow moviepy
+          pip install pillow moviepy numpy
 
       - name: Run video generation script
-        env:
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          VIDEO_TOPIC: ${{ github.event.inputs.topic }}
         run: |
           python make_video.py
 
