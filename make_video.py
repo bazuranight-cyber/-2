@@ -1,8 +1,7 @@
 import os
 import glob
-import random
+import wave
 import numpy as np
-from scipy.io import wavfile
 from PIL import Image, ImageFilter, ImageEnhance, ImageOps
 from moviepy import ImageClip, AudioFileClip
 
@@ -17,10 +16,9 @@ def generate_abyss_ambient_bgm(filename: str, duration: float, sample_rate: int 
     # 重厚な低音ドローン（C2: 65.41Hz + 66.10Hz の微細なうなり）
     drone1 = 0.28 * np.sin(2 * np.pi * 65.41 * t)
     drone2 = 0.22 * np.sin(2 * np.pi * 66.10 * t)
-    sub_fifth = 0.14 * np.sin(2 * np.pi * 98.00 * t)  # G2（完全五度）
+    sub_fifth = 0.14 * np.sin(2 * np.pi * 98.00 * t)
     
-    # 脳裏に焼き付くミニマル反復フレーズ（Cマイナー・ミステリアス音階：3秒周期×5回＝15秒）
-    # C4, Eb4, G4, Ab4, G4, Eb4 (0.5秒ずつ = 3.0秒ループ)
+    # 脳裏に焼き付くミニマル反復フレーズ（3秒周期×5回＝15秒）
     notes = [261.63, 311.13, 392.00, 415.30, 392.00, 311.13]
     step_dur = 0.5
     melody = np.zeros_like(t)
@@ -30,21 +28,25 @@ def generate_abyss_ambient_bgm(filename: str, duration: float, sample_rate: int 
         idx_start = int(start_t * sample_rate)
         idx_end = min(int((start_t + step_dur) * sample_rate), len(t))
         seg_t = t[idx_start:idx_end] - start_t
-        # 柔らかく立ち上がり余韻が残るベル音
         env = np.exp(-4.8 * seg_t) * (1 - np.exp(-60 * seg_t))
-        # 基音＋優しい倍音
         tone = np.sin(2 * np.pi * freq * seg_t) + 0.25 * np.sin(2 * np.pi * (freq * 2) * seg_t)
         melody[idx_start:idx_end] += 0.13 * env * tone
 
     audio = drone1 + drone2 + sub_fifth + melody
     
-    # 無限ループ時に継ぎ目ノイズが一切出ないクロスフェード処理
+    # 無限ループ時に継ぎ目ノイズが一切出ないフェード処理
     fade_len = int(0.15 * sample_rate)
     audio[:fade_len] *= np.linspace(0, 1, fade_len)
     audio[-fade_len:] *= np.linspace(1, 0, fade_len)
     
     audio = np.clip(audio, -1.0, 1.0)
-    wavfile.write(filename, sample_rate, (audio * 32767).astype(np.int16))
+    pcm = (audio * 32767).astype(np.int16)
+
+    with wave.open(filename, "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(sample_rate)
+        wf.writeframes(pcm.tobytes())
 
 def find_illusion_image() -> str:
     patterns = ["*.png", "*.jpg", "*.jpeg", "*.webp", "**/*.png", "**/*.jpg", "**/*.jpeg"]
@@ -54,7 +56,6 @@ def find_illusion_image() -> str:
     valid = [f for f in files if not f.startswith(".") and "frame_" not in f and "output" not in f]
     if not valid:
         raise FileNotFoundError("画像が見つかりません。リポジトリに画像をアップロードしてください。")
-    # 最新の画像を優先して選択
     valid.sort(key=os.path.getmtime, reverse=True)
     return valid[0]
 
@@ -66,7 +67,7 @@ def main():
 
     base_img = Image.open(img_path).convert("RGB")
     
-    # 1. 背景：同系色の深いダークブラー（錯覚アートの立体感を邪魔しない暗さ）
+    # 1. 背景：同系色の深いダークブラー
     bg_img = base_img.resize((WIDTH, HEIGHT), Image.Resampling.LANCZOS).filter(ImageFilter.GaussianBlur(45))
     bg_array = (np.array(bg_img) * 0.30).astype(np.uint8)
     frame = Image.fromarray(bg_array)
@@ -83,7 +84,7 @@ def main():
     framed_illusion = ImageOps.expand(main_illusion, border=4, fill=(35, 40, 48))
     fw, fh = framed_illusion.size
 
-    # 完全中央に静止配置（ズーム・揺れ一切なし）
+    # 完全中央に静止配置
     paste_x = (WIDTH - fw) // 2
     paste_y = (HEIGHT - fh) // 2
     frame.paste(framed_illusion, (paste_x, paste_y))
