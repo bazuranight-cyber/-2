@@ -1,35 +1,37 @@
-name: Generate Short Video
+name: Batch Generate Videos
 
 on:
   workflow_dispatch:
+    inputs:
+      mode:
+        description: 'モード選択 (short=縦型3枚一括 / long_each=ジャンル別16:9長尺 / long_mix=全ジャンル混合特大16:9)'
+        required: true
+        type: choice
+        options:
+          - short
+          - long_each
+          - long_mix
+        default: 'short'
+      long_sec:
+        description: '【long選択時】1枚あたりの秒数（例: 25 や 30）'
+        required: true
+        default: '25'
 
 jobs:
-  build-video:
+  build-videos:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-
-      - name: Install Fonts and FFmpeg
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y fonts-dejavu-core ffmpeg
-
-      - name: Install Python packages
-        run: |
-          pip install pillow moviepy numpy
-
-      - name: Run video generation script
-        run: |
-          python make_video.py
-
-      - name: Upload generated video
-        uses: actions/upload-artifact@v4
+      - run: sudo apt-get update && sudo apt-get install -y fonts-dejavu-core ffmpeg
+      - run: pip install pillow moviepy numpy
+      - env:
+          VIDEO_MODE: ${{ github.event.inputs.mode }}
+          LONG_SEC_PER_IMAGE: ${{ github.event.inputs.long_sec }}
+        run: python make_video.py
+      - uses: actions/upload-artifact@v4
         with:
-          name: short-video-mp4
-          path: output_short.mp4
+          name: batch-videos-${{ github.event.inputs.mode }}
+          path: outputs/*
