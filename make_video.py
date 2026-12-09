@@ -16,26 +16,32 @@ GENRES = {
         ["Wait for the last one 😂", "The final image caught me off guard 💀", "POV: Your brain at 3 AM 🤣"]),
     "4_animal": ("animal", 5.0, "emotional", "#animals #nature #amazing #wildlife #cute",
         ["Nature is truly unbelievable 🐾", "Caught at the exact right millisecond 📸", "Wait until you see the last one 😲"]),
+    "5_creepy": ("creepy", 7.0, "creepy", "#scary #creepy #uncanny #spooky #disturbing",
+        ["Once you notice it, you'll get chills 😱", "Looks normal at first glance... look closer 👀", "99% miss the creepy detail here 💀"]),
+    "6_lifehack": ("lifehack", 6.0, "smart", "#lifehacks #facts #tips #knowledge #useful",
+        ["Save this before you forget! 💡", "3 genius tricks you wish you knew sooner 🧠", "Useful knowledge everyone needs 📌"]),
 }
 
 def make_bgm(path, dur, style, sr=44100):
     t = np.linspace(0, dur, int(sr * dur), endpoint=False)
     cfg = {
-        "mysterious": (174.61, 261.63, [349.23, 415.30, 523.25, 587.33, 523.25, 415.30], 0.5),
-        "hypnotic": (110.00, 110.80, [293.66, 349.23, 440.00, 523.25, 440.00, 349.23], 0.5),
-        "comical": (130.81, 196.00, [261.63, 329.63, 392.00, 523.25, 392.00, 329.63], 0.25),
-        "emotional": (196.00, 293.66, [392.00, 493.88, 587.33, 659.25, 587.33, 493.88], 0.5),
+        "mysterious": (261.63, 392.00, [523.25, 493.88, 392.00, 329.63, 392.00, 493.88], 0.5),
+        "hypnotic":   (220.00, 329.63, [440.00, 523.25, 659.25, 587.33, 523.25, 493.88], 0.5),
+        "comical":    (261.63, 329.63, [523.25, 587.33, 659.25, 783.99, 659.25, 587.33], 0.375),
+        "emotional":  (196.00, 293.66, [392.00, 493.88, 587.33, 659.25, 587.33, 493.88], 0.5),
+        "creepy":     (220.00, 261.63, [440.00, 392.00, 329.63, 349.23, 392.00, 440.00], 0.5),
+        "smart":      (261.63, 392.00, [523.25, 659.25, 783.99, 659.25, 587.33, 659.25], 0.5),
     }[style]
-    pad = 0.09 * np.sin(2 * np.pi * cfg[0] * t) + 0.07 * np.sin(2 * np.pi * cfg[1] * t)
+    pad = 0.05 * np.sin(2 * np.pi * cfg[0] * t) + 0.04 * np.sin(2 * np.pi * cfg[1] * t)
     mel = np.zeros_like(t)
     for i, st in enumerate(np.arange(0, dur, cfg[3])):
         f = cfg[2][i % len(cfg[2])]
         s, e = int(st * sr), min(int((st + cfg[3]) * sr), len(t))
         seg = t[s:e] - st
-        env = np.exp(-8.0 * seg) * (1 - np.exp(-110 * seg))
-        mel[s:e] += 0.20 * env * (np.sin(2 * np.pi * f * seg) + 0.25 * np.sin(2 * np.pi * f * 2 * seg))
+        env = np.exp(-5.0 * seg) * (1 - np.exp(-35 * seg))
+        mel[s:e] += 0.14 * env * (np.sin(2 * np.pi * f * seg) + 0.15 * np.sin(2 * np.pi * f * 2 * seg))
     au = pad + mel
-    fd = int(0.1 * sr)
+    fd = int(0.15 * sr)
     au[:fd] *= np.linspace(0, 1, fd)
     au[-fd:] *= np.linspace(1, 0, fd)
     pcm = (np.clip(au, -1, 1) * 32767).astype(np.int16)
@@ -127,7 +133,7 @@ def main():
         make_bgm("b.wav", v.duration, "mysterious")
         base = f"outputs/LONG16x9_ALL_MIX_{dt}"
         v.with_audio(AudioFileClip("b.wav")).write_videofile(f"{base}.mp4", fps=FPS, codec="libx264", audio_codec="aac", preset="fast")
-        save_txt(f"{base}.txt", "Ultimate Optical Illusion, Trick Art, Memes & Amazing Animals Compilation 🧠😂🐾", "#opticalillusion #trickart #memes #animals #compilation"); cnt += 1
+        save_txt(f"{base}.txt", "Ultimate Optical Illusion, Scary Details, Lifehacks & Memes Compilation 🧠😱💡", "#opticalillusion #creepy #lifehacks #memes #compilation"); cnt += 1
 
     if cnt == 0: raise RuntimeError("画像が見つかりません。フォルダに画像を入れてください。")
 
