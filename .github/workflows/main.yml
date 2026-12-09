@@ -4,16 +4,21 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'モード選択 (short=縦型3枚一括 / long_each=ジャンル別16:9長尺 / long_mix=全ジャンル混合特大16:9)'
+        description: 'モード選択 (short=縦型3枚 / tiktok_1min=縦型1分超え収益化 / long_each=ジャンル別16:9 / long_mix=全混合16:9)'
         required: true
         type: choice
         options:
           - short
+          - tiktok_1min
           - long_each
           - long_mix
         default: 'short'
+      short_sec:
+        description: '【short / tiktok_1min時】1枚あたりの秒数（初期値: 8）'
+        required: true
+        default: '8'
       long_sec:
-        description: '【long選択時】1枚あたりの秒数（例: 25 や 30）'
+        description: '【long系選択時】1枚あたりの秒数（初期値: 25）'
         required: true
         default: '25'
 
@@ -29,6 +34,7 @@ jobs:
       - run: pip install pillow moviepy numpy
       - env:
           VIDEO_MODE: ${{ github.event.inputs.mode }}
+          SHORT_SEC_PER_IMAGE: ${{ github.event.inputs.short_sec }}
           LONG_SEC_PER_IMAGE: ${{ github.event.inputs.long_sec }}
         run: python make_video.py
       - uses: actions/upload-artifact@v4
