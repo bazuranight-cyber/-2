@@ -8,17 +8,17 @@ FPS = 30
 FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
 
 GENRES = {
-    "1_trick_art": ("trick_art", 7.0, "mysterious", "#opticalillusion #trickart #brainteaser #mindblown #fyp",
+    "1_trick_art": ("trick_art", "mysterious", "#opticalillusion #trickart #brainteaser #mindblown #fyp",
         ["Only 1% can spot what's hidden here 👀", "Look closer before the timer runs out 🔍", "Once you see it, you can't unsee it 🤯"]),
-    "2_illusion": ("illusion", 7.0, "hypnotic", "#illusion #visualillusion #eyetest #trippy #viral",
+    "2_illusion": ("illusion", "hypnotic", "#illusion #visualillusion #eyetest #trippy #viral",
         ["Stare at the center until the bar ends 👀", "Your eyes are lying to you right now 🤯", "Optical illusion test: Level 99 🔥"]),
-    "3_meme": ("meme", 5.0, "comical", "#memes #funny #relatable #comedy #shorts",
+    "3_meme": ("meme", "comical", "#memes #funny #relatable #comedy #shorts",
         ["Wait for the last one 😂", "The final image caught me off guard 💀", "POV: Your brain at 3 AM 🤣"]),
-    "4_animal": ("animal", 5.0, "emotional", "#animals #nature #amazing #wildlife #cute",
+    "4_animal": ("animal", "emotional", "#animals #nature #amazing #wildlife #cute",
         ["Nature is truly unbelievable 🐾", "Caught at the exact right millisecond 📸", "Wait until you see the last one 😲"]),
-    "5_creepy": ("creepy", 7.0, "creepy", "#scary #creepy #uncanny #spooky #disturbing",
+    "5_creepy": ("creepy", "creepy", "#scary #creepy #uncanny #spooky #disturbing",
         ["Once you notice it, you'll get chills 😱", "Looks normal at first glance... look closer 👀", "99% miss the creepy detail here 💀"]),
-    "6_lifehack": ("lifehack", 6.0, "smart", "#lifehacks #facts #tips #knowledge #useful",
+    "6_lifehack": ("lifehack", "smart", "#lifehacks #facts #tips #knowledge #useful",
         ["Save this before you forget! 💡", "3 genius tricks you wish you knew sooner 🧠", "Useful knowledge everyone needs 📌"]),
 }
 
@@ -89,7 +89,7 @@ def build_clip(path, dur, idx, total, hook, is_long):
             d.rounded_rectangle([140, 1545, 940, 1567], 11, fill=(51,65,85))
             fw = int(800 * min(t / dur, 1.0))
             if fw > 8: d.rounded_rectangle([140, 1545, 140+fw, 1567], 11, fill=(56,189,248))
-            ft = "Did you catch all 3? Watch again! 🔁" if (idx == total-1 and t >= dur-2.5) else f"Keep watching... ({max(0.0, dur-t):.1f}s)"
+            ft = "Did you catch them all? Watch again! 🔁" if (idx == total-1 and t >= dur-2.5) else f"Keep watching... ({max(0.0, dur-t):.1f}s)"
             draw_c(d, ft, 1605, fs, W, (56,189,248) if "🔁" in ft else (248,250,252), 30)
         return np.array(b)
     return VideoClip(frame_fn, duration=dur)
@@ -100,13 +100,14 @@ def save_txt(path, hook, tags):
 
 def main():
     mode = os.environ.get("VIDEO_MODE", "short")
+    ssec = float(os.environ.get("SHORT_SEC_PER_IMAGE", "8"))
     lsec = float(os.environ.get("LONG_SEC_PER_IMAGE", "25"))
     os.makedirs("outputs", exist_ok=True)
     dt = datetime.now().strftime("%Y%m%d_%H%M")
     exts = ("*.png", "*.jpg", "*.jpeg", "*.webp", "*.gif")
     cnt, mix_items = 0, []
 
-    for folder, (lbl, ssec, bgm_s, tags, hooks) in GENRES.items():
+    for folder, (lbl, bgm_s, tags, hooks) in GENRES.items():
         if not os.path.isdir(folder): continue
         files = sorted([f for e in exts for f in glob.glob(os.path.join(folder, e))])
         if not files: continue
@@ -118,6 +119,15 @@ def main():
                 v = concatenate_videoclips([build_clip(p, ssec, i, len(ch), hk, False) for i, p in enumerate(ch)], method="compose")
                 make_bgm("b.wav", v.duration, bgm_s)
                 base = f"outputs/SHORT_{lbl}_{dt}_{idx:02d}"
+                v.with_audio(AudioFileClip("b.wav")).write_videofile(f"{base}.mp4", fps=FPS, codec="libx264", audio_codec="aac", preset="fast")
+                save_txt(f"{base}.txt", hk, tags); cnt += 1
+        elif mode == "tiktok_1min":
+            # 61秒以上になるよう枚数を自動計算して縦型9:16の1分超え動画を作成
+            need = max(1, int(62 // ssec) + 1)
+            for idx, ch in enumerate([files[i:i+need] for i in range(0, len(files), need)], 1):
+                v = concatenate_videoclips([build_clip(p, ssec, i, len(ch), hk, False) for i, p in enumerate(ch)], method="compose")
+                make_bgm("b.wav", v.duration, bgm_s)
+                base = f"outputs/TIKTOK1MIN_{lbl}_{dt}_{idx:02d}"
                 v.with_audio(AudioFileClip("b.wav")).write_videofile(f"{base}.mp4", fps=FPS, codec="libx264", audio_codec="aac", preset="fast")
                 save_txt(f"{base}.txt", hk, tags); cnt += 1
         elif mode == "long_each":
