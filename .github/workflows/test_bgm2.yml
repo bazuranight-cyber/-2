@@ -1,0 +1,43 @@
+name: Test 6 Bright BGMs
+
+on:
+  workflow_dispatch:
+
+jobs:
+  generate-bgm-samples:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          python3 -c '
+          import os, wave, numpy as np
+          os.makedirs("samples", exist_ok=True)
+          sr, dur = 44100, 10.0
+          t = np.linspace(0, dur, int(sr * dur), endpoint=False)
+          songs = {
+              "1_sunny_marimba":   (261.63, [523.25, 659.25, 783.99, 659.25, 880.00, 783.99], 0.30, 10.0, 0.35),
+              "2_happy_musicbox":  (329.63, [659.25, 783.99, 987.77, 1046.50, 987.77, 783.99], 0.40, 4.5, 0.12),
+              "3_cafe_step":       (293.66, [587.33, 739.99, 880.00, 987.77, 880.00, 739.99, 659.25, 739.99], 0.28, 7.0, 0.22),
+              "4_sky_harp":        (261.63, [523.25, 659.25, 783.99, 1046.50, 783.99, 659.25], 0.35, 3.8, 0.15),
+              "5_pop_bell":        (349.23, [698.46, 880.00, 1046.50, 1174.66, 1046.50, 880.00], 0.25, 8.5, 0.25),
+              "6_fresh_synth":     (392.00, [783.99, 987.77, 1174.66, 1318.51, 1174.66, 987.77], 0.32, 6.0, 0.20),
+          }
+          for name, (base, notes, step, dec, harm) in songs.items():
+              pad = 0.04 * np.sin(2 * np.pi * base * t) + 0.03 * np.sin(2 * np.pi * (base * 1.5) * t)
+              mel = np.zeros_like(t)
+              for i, st in enumerate(np.arange(0, dur, step)):
+                  f = notes[i % len(notes)]
+                  s, e = int(st * sr), min(int((st + step) * sr), len(t))
+                  seg = t[s:e] - st
+                  env = np.exp(-dec * seg) * (1 - np.exp(-50 * seg))
+                  mel[s:e] += 0.15 * env * (np.sin(2 * np.pi * f * seg) + harm * np.sin(2 * np.pi * (f * 2) * seg))
+              au = pad + mel
+              fd = int(0.1 * sr)
+              au[:fd] *= np.linspace(0, 1, fd); au[-fd:] *= np.linspace(1, 0, fd)
+              pcm = (np.clip(au, -1, 1) * 32767).astype(np.int16)
+              with wave.open(f"samples/{name}.wav", "wb") as wf:
+                  wf.setnchannels(1); wf.setsampwidth(2); wf.setframerate(sr); wf.writeframes(pcm.tobytes())
+          '
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bgm-6-samples
+          path: samples/*.wav
