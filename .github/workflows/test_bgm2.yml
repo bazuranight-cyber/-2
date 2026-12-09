@@ -7,6 +7,7 @@ jobs:
   generate-bgm-samples:
     runs-on: ubuntu-latest
     steps:
+      - run: pip install numpy
       - run: |
           python3 -c '
           import os, wave, numpy as np
@@ -17,7 +18,6 @@ jobs:
           def synth(mel_notes, chords, step, bass_type, timbre):
               au = np.zeros_like(t)
               bar_len = step * 4
-              # 和音パッド＆ベース（4音ごとにコード進行）
               for b_idx, st in enumerate(np.arange(0, dur, bar_len)):
                   ch = chords[b_idx % len(chords)]
                   s, e = int(st * sr), min(int((st + bar_len) * sr), len(t))
@@ -31,7 +31,6 @@ jobs:
                       b_env = np.exp(-1.5 * seg)
                   au[s:e] += 0.07 * b_env * np.sin(2 * np.pi * bf * seg)
 
-              # キャッチーな主旋律
               for i, st in enumerate(np.arange(0, dur, step)):
                   f = mel_notes[i % len(mel_notes)]
                   if f == 0: continue
@@ -55,7 +54,6 @@ jobs:
               au[:fd] *= np.linspace(0, 1, fd); au[-fd:] *= np.linspace(1, 0, fd)
               return (np.clip(au, -1, 1) * 32767).astype(np.int16)
 
-          # 王道ポップス進行 (F - G - Em - Am) & 明るいメジャー進行
           C_POP = [[349.23,440.00,523.25],[392.00,493.88,587.33],[329.63,392.00,493.88],[440.00,523.25,659.25]]
           C_SUN = [[261.63,329.63,392.00],[392.00,493.88,587.33],[440.00,523.25,659.25],[349.23,440.00,523.25]]
 
