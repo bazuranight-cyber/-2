@@ -8,6 +8,7 @@ FB_RUPLOAD = f"https:{S}{S}rupload{D}facebook{D}com{S}video-upload{S}v19{D}0{S}"
 TH_GRAPH = f"https:{S}{S}graph{D}threads{D}net{S}v1{D}0{S}"
 PIN_API = f"https:{S}{S}api{D}pinterest{D}com{S}v5{S}"
 TT_API = f"https:{S}{S}open{D}tiktokapis{D}com{S}v2{S}"
+
 def get_monetize_comment():
     aff = os.environ.get("AMAZON_AFFILIATE_URL", "")
     ext = os.environ.get("EXTRA_MONETIZE_URL", "")
@@ -32,17 +33,16 @@ def post_threads_text(text, reply_to=None):
     if not uid or not tok: return None
     params = {"media_type": "TEXT", "text": text[:490], "access_token": tok}
     if reply_to: params["reply_to_id"] = reply_to
-    r1 = json.loads(urllib.request.urlopen(urllib.request.Request(f"{TH_GRAPH}{uid}/threads", data=urllib.parse.urlencode(params).encode(), method="POST")).read())
+    r1 = json.loads(urllib.request.urlopen(urllib.request.Request(f"{TH_GRAPH}{uid}{S}threads", data=urllib.parse.urlencode(params).encode(), method="POST")).read())
     time.sleep(3)
-    r2 = json.loads(urllib.request.urlopen(urllib.request.Request(f"{TH_GRAPH}{uid}/threads_publish", data=urllib.parse.urlencode({"creation_id": r1["id"], "access_token": tok}).encode(), method="POST")).read())
+    r2 = json.loads(urllib.request.urlopen(urllib.request.Request(f"{TH_GRAPH}{uid}{S}threads_publish", data=urllib.parse.urlencode({"creation_id": r1["id"], "access_token": tok}).encode(), method="POST")).read())
     return r2.get("id")
-
 def post_threads_video(vid_url, text, q_item=None):
     uid, tok = os.environ.get("THREADS_USER_ID"), os.environ.get("THREADS_ACCESS_TOKEN")
     if not uid or not tok or not vid_url: return
-    r1 = json.loads(urllib.request.urlopen(urllib.request.Request(f"{TH_GRAPH}{uid}/threads", data=urllib.parse.urlencode({"media_type": "VIDEO", "video_url": vid_url, "text": text[:490], "access_token": tok}).encode(), method="POST")).read())
+    r1 = json.loads(urllib.request.urlopen(urllib.request.Request(f"{TH_GRAPH}{uid}{S}threads", data=urllib.parse.urlencode({"media_type": "VIDEO", "video_url": vid_url, "text": text[:490], "access_token": tok}).encode(), method="POST")).read())
     time.sleep(25)
-    r2 = json.loads(urllib.request.urlopen(urllib.request.Request(f"{TH_GRAPH}{uid}/threads_publish", data=urllib.parse.urlencode({"creation_id": r1["id"], "access_token": tok}).encode(), method="POST")).read())
+    r2 = json.loads(urllib.request.urlopen(urllib.request.Request(f"{TH_GRAPH}{uid}{S}threads_publish", data=urllib.parse.urlencode({"creation_id": r1["id"], "access_token": tok}).encode(), method="POST")).read())
     tid = r2.get("id")
     if q_item is not None and tid: q_item["posted"]["threads_id"] = tid
     mc = get_monetize_comment()
@@ -55,7 +55,6 @@ def post_trend_news():
         f"https:{S}{S}www{D}reddit{D}com{S}r{S}todayilearned{S}top{S}{D}rss?t=day",
         f"https:{S}{S}www{D}sciencedaily{D}com{S}rss{S}mind_brain{S}perception{D}xml"
     ]
-
     random.shuffle(feeds)
     topics = []
     for u in feeds:
@@ -72,27 +71,27 @@ def post_trend_news():
         cli = tweepy.Client(consumer_key=os.environ["X_API_KEY"], consumer_secret=os.environ["X_API_SECRET"], access_token=os.environ["X_ACCESS_TOKEN"], access_token_secret=os.environ["X_ACCESS_SECRET"])
         cli.create_tweet(text=msg[:275])
     post_threads_text(msg)
+
 def post_fb_reel(vid, desc, q_item=None):
     pid, tok = os.environ.get("FB_PAGE_ID"), os.environ.get("FB_ACCESS_TOKEN")
     if not pid or not tok: return None
-    r1 = json.loads(urllib.request.urlopen(urllib.request.Request(f"{FB_GRAPH}{pid}/video_reels", data=json.dumps({"upload_phase": "start", "access_token": tok}).encode(), headers={"Content-Type": "application/json"})).read())
+    r1 = json.loads(urllib.request.urlopen(urllib.request.Request(f"{FB_GRAPH}{pid}{S}video_reels", data=json.dumps({"upload_phase": "start", "access_token": tok}).encode(), headers={"Content-Type": "application/json"})).read())
     vid_id = r1["video_id"]
     urllib.request.urlopen(urllib.request.Request(f"{FB_RUPLOAD}{vid_id}", data=open(vid, "rb").read(), headers={"Authorization": f"OAuth {tok}", "offset": "0", "file_size": str(os.path.getsize(vid))}))
     time.sleep(15)
-    urllib.request.urlopen(urllib.request.Request(f"{FB_GRAPH}{pid}/video_reels?access_token={tok}&video_id={vid_id}&upload_phase=finish&video_state=PUBLISHED&description={urllib.parse.quote(desc)}", method="POST"))
+    urllib.request.urlopen(urllib.request.Request(f"{FB_GRAPH}{pid}{S}video_reels?access_token={tok}&video_id={vid_id}&upload_phase=finish&video_state=PUBLISHED&description={urllib.parse.quote(desc)}", method="POST"))
     if q_item is not None: q_item["posted"]["fb_id"] = vid_id
     mc = get_monetize_comment()
     if mc:
         time.sleep(10)
         try:
-            urllib.request.urlopen(urllib.request.Request(f"{FB_GRAPH}{vid_id}/comments?message={urllib.parse.quote(mc)}&access_token={tok}", method="POST"))
+            urllib.request.urlopen(urllib.request.Request(f"{FB_GRAPH}{vid_id}{S}comments?message={urllib.parse.quote(mc)}&access_token={tok}", method="POST"))
         except Exception as e:
             print("FB comment skipped:", e)
     try:
         info = json.loads(urllib.request.urlopen(f"{FB_GRAPH}{vid_id}?fields=source&access_token={tok}").read())
         return info.get("source")
     except Exception: return None
-
 def post_pinterest(vid, title, link):
     tok, bid = os.environ.get("PINTEREST_TOKEN"), os.environ.get("PINTEREST_BOARD_ID")
     if not tok or not bid: return
@@ -113,7 +112,7 @@ def post_tiktok(vid, title):
     tok = os.environ.get("TIKTOK_ACCESS_TOKEN")
     if not tok: return
     sz = os.path.getsize(vid)
-    init = json.loads(urllib.request.urlopen(urllib.request.Request(f"{TT_API}post/publish/inbox/video/init/", data=json.dumps({"source_info": {"source": "FILE_UPLOAD", "video_size": sz, "chunk_size": sz, "total_chunk_count": 1}}).encode(), headers={"Authorization": f"Bearer {tok}", "Content-Type": "application/json; charset=UTF-8"})).read())
+    init = json.loads(urllib.request.urlopen(urllib.request.Request(f"{TT_API}post{S}publish{S}inbox{S}video{S}init{S}", data=json.dumps({"source_info": {"source": "FILE_UPLOAD", "video_size": sz, "chunk_size": sz, "total_chunk_count": 1}}).encode(), headers={"Authorization": f"Bearer {tok}", "Content-Type": "application/json; charset=UTF-8"})).read())
     urllib.request.urlopen(urllib.request.Request(init["data"]["upload_url"], data=open(vid, "rb").read(), method="PUT", headers={"Content-Range": f"bytes 0-{sz-1}/{sz}", "Content-Type": "video/mp4"}))
 
 def check_quiz_reveals():
@@ -128,7 +127,7 @@ def check_quiz_reveals():
                 cli = tweepy.Client(consumer_key=os.environ["X_API_KEY"], consumer_secret=os.environ["X_API_SECRET"], access_token=os.environ["X_ACCESS_TOKEN"], access_token_secret=os.environ["X_ACCESS_SECRET"])
                 cli.create_tweet(text=ans[:275], in_reply_to_tweet_id=item["posted"]["x_id"])
             if "fb_id" in item["posted"] and os.environ.get("FB_ACCESS_TOKEN"):
-                urllib.request.urlopen(urllib.request.Request(f"{FB_GRAPH}{item['posted']['fb_id']}/comments?message={urllib.parse.quote(ans)}&access_token={os.environ['FB_ACCESS_TOKEN']}", method="POST"))
+                urllib.request.urlopen(urllib.request.Request(f"{FB_GRAPH}{item['posted']['fb_id']}{S}comments?message={urllib.parse.quote(ans)}&access_token={os.environ['FB_ACCESS_TOKEN']}", method="POST"))
             if "threads_id" in item["posted"]:
                 post_threads_text(ans, reply_to=item["posted"]["threads_id"])
             item["done"] = True
