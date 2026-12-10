@@ -1,7 +1,7 @@
 import os, json, urllib.request, urllib.parse, hashlib, random
 
 HISTORY_FILE = "history.txt"
-HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
+HEADERS = {"User-Agent": "python:ctrlaltwait:v1.0 (by /u/ctrlaltwait)"}
 
 SUBS = {
     "1_trick_art": ["opticalillusions", "confusing_perspective", "illusion"],
@@ -41,7 +41,7 @@ def download_file(url, folder, prefix, seen):
     fpath = os.path.join(folder, f"{prefix}_{h}{ext}")
     try:
         req = urllib.request.Request(url, headers=HEADERS)
-        with urllib.request.urlopen(req, timeout=15) as res, open(fpath, "wb") as out:
+        with urllib.request.urlopen(req, timeout=20) as res, open(fpath, "wb") as out:
             out.write(res.read())
         if os.path.getsize(fpath) < 15000:
             os.remove(fpath)
@@ -51,6 +51,8 @@ def download_file(url, folder, prefix, seen):
         print(f"[{folder}] Saved: {os.path.basename(fpath)}")
         return True
     except Exception:
+        if os.path.exists(fpath):
+            os.remove(fpath)
         return False
 
 def generate_ai_image(folder, seen):
@@ -59,14 +61,20 @@ def generate_ai_image(folder, seen):
     return download_file(url, folder, "AI", seen)
 
 def fetch_wikimedia_photo(folder, seen):
-    # 秀逸な写真（Featured pictures）カテゴリから高品質な実写のみ取得
-    url = "https://wikimedia.org"
+    # Wikimedia Commonsの秀逸な写真カテゴリから適切なサイズ(1280px)の実写を取得
+    offset = random.randint(0, 500)
+    url = (
+        "https://wikimedia.org"
+        "&gcmtitle=Category:Featured_pictures_on_Wikimedia_Commons&gcmtype=file&gcmlimit=20"
+        f"&gcmoffset={offset}&prop=imageinfo&iiprop=url&iiurlwidth=1280&format=json"
+    )
     try:
         data = json.loads(urllib.request.urlopen(urllib.request.Request(url, headers=HEADERS), timeout=15).read().decode())
         pages = list(data.get("query", {}).get("pages", {}).values())
         random.shuffle(pages)
         for p in pages:
-            iurl = p.get("imageinfo", [{}])[0].get("url", "")
+            ii = p.get("imageinfo", [{}])[0]
+            iurl = ii.get("thumburl") or ii.get("url", "")
             if iurl.lower().endswith((".jpg", ".jpeg", ".png")):
                 if download_file(iurl, folder, "REAL", seen):
                     return True
@@ -84,19 +92,23 @@ def fetch_all(limit_per_genre=4):
             while saved < limit_per_genre and tries < 25:
                 tries += 1
                 ok = generate_ai_image(folder, seen) if random.random() < 0.5 else fetch_wikimedia_photo(folder, seen)
-                if ok: saved += 1
+                if ok:
+                    saved += 1
             continue
         random.shuffle(subs)
         for sub in subs:
-            if saved >= limit_per_genre: break
+            if saved >= limit_per_genre:
+                break
             sep = "&" if "?" in sort_mode else "?"
             url = f"https://reddit.com{sub}/{sort_mode}{sep}limit=30"
             try:
                 data = json.loads(urllib.request.urlopen(urllib.request.Request(url, headers=HEADERS), timeout=15).read().decode())
                 for post in data["data"]["children"]:
-                    if saved >= limit_per_genre: break
+                    if saved >= limit_per_genre:
+                        break
                     p = post["data"]
-                    if p.get("over_18") or p.get("stickied"): continue
+                    if p.get("over_18") or p.get("stickied"):
+                        continue
                     iurl = p.get("url_overridden_by_dest", "")
                     if iurl.lower().endswith((".jpg", ".jpeg", ".png", ".gif")):
                         if download_file(iurl, folder, "MEDIA", seen):
