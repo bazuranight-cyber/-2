@@ -1,0 +1,98 @@
+import os, glob, json, random, urllib.request, xml.etree.ElementTree as ET
+from datetime import datetime, timezone
+import tweepy
+
+def post_x_video(vid, text, q_item=None):
+    ck, cs, at, ats = os.environ["X_API_KEY"], os.environ["X_API_SECRET"], os.environ["X_ACCESS_TOKEN"], os.environ["X_ACCESS_SECRET"]
+    api = tweepy.API(tweepy.OAuth1UserHandler(ck, cs, at, ats))
+    cli = tweepy.Client(consumer_key=ck, consumer_secret=cs, access_token=at, access_token_secret=ats)
+    m = api.media_upload(filename=vid, media_category="tweet_video")
+    res = cli.create_tweet(text=text[:275], media_ids=[m.media_id])
+    if q_item is not None: q_item["posted"]["x_id"] = str(res.data["id"])
+
+def post_x_trend():
+    if not os.environ.get("X_API_KEY"): return
+    feeds = [
+        "https://google.com",
+        "https://reddit.com",
+        "https://reddit.com",
+        "https://sciencedaily.com"
+    ]
+    random.shuffle(feeds)
+    topics = []
+    for u in feeds:
+        try:
+            xml = urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"}), timeout=10).read()
+            for it in ET.fromstring(xml).findall(".//item/title")[:8]:
+                t = it.text.strip().removeprefix("TIL ").removeprefix("til ").strip()
+                if 10 < len(t) < 160: topics.append(t)
+            if topics: break
+        except Exception: continue
+    if not topics: return
+    msg = f"{random.choice(['Trending right now 🔥', 'Did you know this? 🤯', 'Viral life-hack & fact 💡'])}\n\n{random.choice(topics)}\n\nThoughts? 👇 #trending #facts"
+    cli = tweepy.Client(consumer_key=os.environ["X_API_KEY"], consumer_secret=os.environ["X_API_SECRET"], access_token=os.environ["X_ACCESS_TOKEN"], access_token_secret=os.environ["X_ACCESS_SECRET"])
+    cli.create_tweet(text=msg[:275])
+
+def post_fb_reel(vid, desc, q_item=None):
+    pid, tok = os.environ.get("FB_PAGE_ID"), os.environ.get("FB_ACCESS_TOKEN")
+    if not pid or not tok: return
+    r1 = json.loads(urllib.request.urlopen(urllib.request.Request(f"https://facebook.com{pid}/video_reels", data=json.dumps({"upload_phase": "start", "access_token": tok}).encode(), headers={"Content-Type": "application/json"})).read())
+    vid_id = r1["video_id"]
+    urllib.request.urlopen(urllib.request.Request(f"https://facebook.com{vid_id}", data=open(vid, "rb").read(), headers={"Authorization": f"OAuth {tok}", "offset": "0", "file_size": str(os.path.getsize(vid))}))
+    urllib.request.urlopen(urllib.request.Request(f"https://facebook.com{pid}/video_reels?access_token={tok}&video_id={vid_id}&upload_phase=finish&video_state=PUBLISHED&description={urllib.parse.quote(desc)}", method="POST"))
+    if q_item is not None: q_item["posted"]["fb_id"] = vid_id
+
+def post_pinterest(vid, title, link):
+    tok, bid = os.environ.get("PINTEREST_TOKEN"), os.environ.get("PINTEREST_BOARD_ID")
+    if not tok or not bid: return
+    reg = json.loads(urllib.request.urlopen(urllib.request.Request("https://pinterest.com", data=json.dumps({"media_type": "video"}).encode(), headers={"Authorization": f"Bearer {tok}", "Content-Type": "application/json"})).read())
+    payload = {"board_id": bid, "title": title[:95], "description": title, "media_source": {"source_type": "video_id", "media_id": reg["media_id"]}}
+    if link: payload["link"] = link
+    urllib.request.urlopen(urllib.request.Request("https://pinterest.com", data=json.dumps(payload).encode(), headers={"Authorization": f"Bearer {tok}", "Content-Type": "application/json"}))
+
+def post_tiktok(vid, title):
+    tok = os.environ.get("TIKTOK_ACCESS_TOKEN")
+    if not tok: return
+    sz = os.path.getsize(vid)
+    init = json.loads(urllib.request.urlopen(urllib.request.Request("https://tiktokapis.com", data=json.dumps({"source_info": {"source": "FILE_UPLOAD", "video_size": sz, "chunk_size": sz, "total_chunk_count": 1}}).encode(), headers={"Authorization": f"Bearer {tok}", "Content-Type": "application/json; charset=UTF-8"})).read())
+    up_url = init["data"]["upload_url"]
+    urllib.request.urlopen(urllib.request.Request(up_url, data=open(vid, "rb").read(), method="PUT", headers={"Content-Range": f"bytes 0-{sz-1}/{sz}", "Content-Type": "video/mp4"}))
+
+def check_quiz_reveals():
+    if not os.path.exists("quiz_queue.json"): return
+    q = json.load(open("quiz_queue.json"))
+    now = datetime.now(timezone.utc)
+    for item in q:
+        if item.get("done") or now < datetime.fromisoformat(item["reveal_at"]): continue
+        ans = item["answer_text"]
+        if "x_id" in item["posted"] and os.environ.get("X_API_KEY"):
+            cli = tweepy.Client(consumer_key=os.environ["X_API_KEY"], consumer_secret=os.environ["X_API_SECRET"], access_token=os.environ["X_ACCESS_TOKEN"], access_token_secret=os.environ["X_ACCESS_SECRET"])
+            cli.create_tweet(text=ans[:275], in_reply_to_tweet_id=item["posted"]["x_id"])
+        if "fb_id" in item["posted"] and os.environ.get("FB_ACCESS_TOKEN"):
+            urllib.request.urlopen(urllib.request.Request(f"https://facebook.com{item['posted']['fb_id']}/comments?message={urllib.parse.quote(ans)}&access_token={os.environ['FB_ACCESS_TOKEN']}", method="POST"))
+        item["done"] = True
+    json.dump(q, open("quiz_queue.json", "w"), indent=2)
+
+if __name__ == "__main__":
+    mode = os.environ.get("RUN_MODE", "all")
+    check_quiz_reveals()
+    if mode == "trend":
+        post_x_trend()
+    else:
+        q = json.load(open("quiz_queue.json")) if os.path.exists("quiz_queue.json") else []
+        shorts = glob.glob("outputs/SHORT_*.mp4")
+        if shorts:
+            v = random.choice(shorts)
+            lines = open(v.replace(".mp4", ".txt"), encoding="utf-8").read().splitlines()
+            txt = "\n".join([l for l in lines if not l.startswith("LINK:")])
+            link = next((l.replace("LINK:", "") for l in lines if l.startswith("LINK:")), "")
+            qi = next((x for x in q if x["video_base"] == os.path.basename(v).replace(".mp4", "")), None)
+            if os.environ.get("X_API_KEY"): post_x_video(v, txt, qi)
+            post_fb_reel(v, txt, qi)
+            post_pinterest(v, lines[0], link)
+        tks = glob.glob("outputs/TIKTOK1MIN_*.mp4")
+        if tks:
+            tv = random.choice(tks)
+            t_txt = open(tv.replace(".mp4", ".txt"), encoding="utf-8").read().splitlines()[0]
+            post_tiktok(tv, t_txt)
+        if q: json.dump(q, open("quiz_queue.json", "w"), indent=2)
