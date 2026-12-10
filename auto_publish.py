@@ -1,4 +1,4 @@
-import os, glob, json, random, urllib.request, urllib.parse, xml.etree.ElementTree as ET
+import os, glob, json, time, random, urllib.request, urllib.parse, xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 import tweepy
 
@@ -21,9 +21,34 @@ def post_x_video(vid, text, q_item=None):
     mc = get_monetize_comment()
     if mc: cli.create_tweet(text=mc[:275], in_reply_to_tweet_id=tid)
 
-def post_x_trend():
-    if not os.environ.get("X_API_KEY"): return
-    feeds = ["https://google.com", "https://reddit.com", "https://reddit.com"]
+def post_threads_text(text, reply_to=None):
+    uid, tok = os.environ.get("THREADS_USER_ID"), os.environ.get("THREADS_ACCESS_TOKEN")
+    if not uid or not tok: return None
+    params = {"media_type": "TEXT", "text": text[:490], "access_token": tok}
+    if reply_to: params["reply_to_id"] = reply_to
+    r1 = json.loads(urllib.request.urlopen(urllib.request.Request(f"https://threads.net{uid}/threads", data=urllib.parse.urlencode(params).encode(), method="POST")).read())
+    time.sleep(3)
+    r2 = json.loads(urllib.request.urlopen(urllib.request.Request(f"https://threads.net{uid}/threads_publish", data=urllib.parse.urlencode({"creation_id": r1["id"], "access_token": tok}).encode(), method="POST")).read())
+    return r2.get("id")
+
+def post_threads_video(vid_url, text, q_item=None):
+    uid, tok = os.environ.get("THREADS_USER_ID"), os.environ.get("THREADS_ACCESS_TOKEN")
+    if not uid or not tok or not vid_url: return
+    r1 = json.loads(urllib.request.urlopen(urllib.request.Request(f"https://threads.net{uid}/threads", data=urllib.parse.urlencode({"media_type": "VIDEO", "video_url": vid_url, "text": text[:490], "access_token": tok}).encode(), method="POST")).read())
+    time.sleep(25)
+    r2 = json.loads(urllib.request.urlopen(urllib.request.Request(f"https://threads.net{uid}/threads_publish", data=urllib.parse.urlencode({"creation_id": r1["id"], "access_token": tok}).encode(), method="POST")).read())
+    tid = r2.get("id")
+    if q_item is not None and tid: q_item["posted"]["threads_id"] = tid
+    mc = get_monetize_comment()
+    if mc and tid: post_threads_text(mc, reply_to=tid)
+
+def post_trend_news():
+    feeds = [
+        "https://google.com",
+        "https://reddit.com",
+        "https://reddit.com",
+        "https://sciencedaily.com"
+    ]
     random.shuffle(feeds)
     topics = []
     for u in feeds:
@@ -36,12 +61,14 @@ def post_x_trend():
         except Exception: continue
     if not topics: return
     msg = f"{random.choice(['Trending right now 🔥', 'Did you know this? 🤯', 'Viral life-hack & fact 💡'])}\n\n{random.choice(topics)}\n\nThoughts? 👇 #trending #facts"
-    cli = tweepy.Client(consumer_key=os.environ["X_API_KEY"], consumer_secret=os.environ["X_API_SECRET"], access_token=os.environ["X_ACCESS_TOKEN"], access_token_secret=os.environ["X_ACCESS_SECRET"])
-    cli.create_tweet(text=msg[:275])
+    if os.environ.get("X_API_KEY"):
+        cli = tweepy.Client(consumer_key=os.environ["X_API_KEY"], consumer_secret=os.environ["X_API_SECRET"], access_token=os.environ["X_ACCESS_TOKEN"], access_token_secret=os.environ["X_ACCESS_SECRET"])
+        cli.create_tweet(text=msg[:275])
+    post_threads_text(msg)
 
 def post_fb_reel(vid, desc, q_item=None):
     pid, tok = os.environ.get("FB_PAGE_ID"), os.environ.get("FB_ACCESS_TOKEN")
-    if not pid or not tok: return
+    if not pid or not tok: return None
     r1 = json.loads(urllib.request.urlopen(urllib.request.Request(f"https://facebook.com{pid}/video_reels", data=json.dumps({"upload_phase": "start", "access_token": tok}).encode(), headers={"Content-Type": "application/json"})).read())
     vid_id = r1["video_id"]
     urllib.request.urlopen(urllib.request.Request(f"https://facebook.com{vid_id}", data=open(vid, "rb").read(), headers={"Authorization": f"OAuth {tok}", "offset": "0", "file_size": str(os.path.getsize(vid))}))
@@ -49,6 +76,10 @@ def post_fb_reel(vid, desc, q_item=None):
     if q_item is not None: q_item["posted"]["fb_id"] = vid_id
     mc = get_monetize_comment()
     if mc: urllib.request.urlopen(urllib.request.Request(f"https://facebook.com{vid_id}/comments?message={urllib.parse.quote(mc)}&access_token={tok}", method="POST"))
+    try:
+        info = json.loads(urllib.request.urlopen(f"https://facebook.com{vid_id}?fields=source&access_token={tok}").read())
+        return info.get("source")
+    except Exception: return None
 
 def post_pinterest(vid, title, link):
     tok, bid = os.environ.get("PINTEREST_TOKEN"), os.environ.get("PINTEREST_BOARD_ID")
@@ -77,13 +108,15 @@ def check_quiz_reveals():
             cli.create_tweet(text=ans[:275], in_reply_to_tweet_id=item["posted"]["x_id"])
         if "fb_id" in item["posted"] and os.environ.get("FB_ACCESS_TOKEN"):
             urllib.request.urlopen(urllib.request.Request(f"https://facebook.com{item['posted']['fb_id']}/comments?message={urllib.parse.quote(ans)}&access_token={os.environ['FB_ACCESS_TOKEN']}", method="POST"))
+        if "threads_id" in item["posted"]:
+            post_threads_text(ans, reply_to=item["posted"]["threads_id"])
         item["done"] = True
     json.dump(q, open("quiz_queue.json", "w"), indent=2)
 
 if __name__ == "__main__":
     mode = os.environ.get("RUN_MODE", "all")
     check_quiz_reveals()
-    if mode == "trend": post_x_trend()
+    if mode == "trend": post_trend_news()
     else:
         q = json.load(open("quiz_queue.json")) if os.path.exists("quiz_queue.json") else []
         shorts = glob.glob("outputs/SHORT_*.mp4")
@@ -94,7 +127,8 @@ if __name__ == "__main__":
             link = next((l.replace("LINK:", "") for l in lines if l.startswith("LINK:")), "")
             qi = next((x for x in q if x["video_base"] == os.path.basename(v).replace(".mp4", "")), None)
             if os.environ.get("X_API_KEY"): post_x_video(v, txt, qi)
-            post_fb_reel(v, txt, qi)
+            fb_vid_url = post_fb_reel(v, txt, qi)
+            post_threads_video(fb_vid_url, txt, qi)
             post_pinterest(v, lines[0], link)
         tks = glob.glob("outputs/TIKTOK1MIN_*.mp4")
         if tks:
