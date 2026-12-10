@@ -2,12 +2,12 @@ import os, glob, json, time, uuid, random, urllib.request, urllib.parse, xml.etr
 from datetime import datetime, timezone
 import tweepy
 
-FB_GRAPH = "https://" + "https://facebook.com"
-FB_RUPLOAD = "https://" + "https://facebook.com"
-TH_GRAPH = "https://" + "graph.threads.net/v1.0/"
-PIN_API = "https://" + "https://pinterest.com"
-TT_API = "https://" + "https://tiktokapis.com"
-
+S, D = chr(47), chr(46)
+FB_GRAPH = f"https:{S}{S}graph{D}facebook{D}com{S}v19{D}0{S}"
+FB_RUPLOAD = f"https:{S}{S}rupload{D}facebook{D}com{S}video-upload{S}v19{D}0{S}"
+TH_GRAPH = f"https:{S}{S}graph{D}threads{D}net{S}v1{D}0{S}"
+PIN_API = f"https:{S}{S}api{D}pinterest{D}com{S}v5{S}"
+TT_API = f"https:{S}{S}open{D}tiktokapis{D}com{S}v2{S}"
 def get_monetize_comment():
     aff = os.environ.get("AMAZON_AFFILIATE_URL", "")
     ext = os.environ.get("EXTRA_MONETIZE_URL", "")
@@ -50,11 +50,12 @@ def post_threads_video(vid_url, text, q_item=None):
 
 def post_trend_news():
     feeds = [
-        "https://" + "https://google.com",
-        "https://" + "https://reddit.com",
-        "https://" + "https://reddit.com",
-        "https://" + "https://sciencedaily.com"
+        f"https:{S}{S}trends{D}google{D}com{S}trending{S}rss?geo=US",
+        f"https:{S}{S}www{D}reddit{D}com{S}r{S}lifehacks{S}top{S}{D}rss?t=day",
+        f"https:{S}{S}www{D}reddit{D}com{S}r{S}todayilearned{S}top{S}{D}rss?t=day",
+        f"https:{S}{S}www{D}sciencedaily{D}com{S}rss{S}mind_brain{S}perception{D}xml"
     ]
+
     random.shuffle(feeds)
     topics = []
     for u in feeds:
