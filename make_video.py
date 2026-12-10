@@ -1,25 +1,24 @@
-import os, glob, wave, random, shutil, textwrap
-from datetime import datetime
+import os, glob, json, wave, random, shutil, textwrap
+from datetime import datetime, timedelta, timezone
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont, ImageFilter, ImageEnhance, ImageOps, ImageSequence
 from moviepy import VideoClip, AudioFileClip, concatenate_videoclips
 
 FPS, FONT = 30, "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
 AFF_LINK = os.environ.get("AMAZON_AFFILIATE_URL", "")
+YT_LONG_LINK = os.environ.get("YOUTUBE_LONG_URL", "")
 
 GENRES = {
-    "1_trick_art": ("trick_art", "1", "#opticalillusion #trickart #brainteaser #mindblown",
-        ["Only 1% can spot what's hidden here 👀 Comment what you see!", "Look closer before the timer runs out 🔍 Did you find it?"]),
-    "2_illusion": ("illusion", "1", "#illusion #visualillusion #eyetest #trippy",
-        ["Stare at the center until the bar ends 👀 What happened?", "Your eyes are lying to you right now 🤯 Do you see it moving?"]),
-    "3_meme": ("meme", "6", "#memes #funny #relatable #comedy",
-        ["Wait for the last one 😂 Which one is your favorite?", "The final image caught me off guard 💀 Rate this 1-10!"]),
-    "4_animal": ("animal", "2", "#animals #nature #amazing #wildlife",
-        ["Nature is truly unbelievable 🐾 Which shot amazed you most?", "Caught at the exact right millisecond 📸 Real or fake?"]),
-    "5_creepy": ("creepy", "5", "#scary #creepy #uncanny #spooky",
-        ["Once you notice it, you'll get chills 😱 Comment when you see it!", "Looks normal at first glance... look closer 👀 What's wrong?"]),
-    "6_lifehack": ("lifehack", "4", "#lifehacks #facts #tips #knowledge",
-        ["Save this before you forget! 💡 Which trick will you try?", "3 genius tricks you wish you knew sooner 🧠 Did you know #2?"]),
+    "1_trick_art": ("trick_art", "1", "#opticalillusion #trickart #brainteaser", ["Only 1% can spot what's hidden here 👀 Comment what you see!"]),
+    "2_illusion": ("illusion", "1", "#illusion #visualillusion #eyetest", ["Stare at the center until the bar ends 👀 What happened?"]),
+    "3_meme": ("meme", "6", "#memes #funny #relatable", ["Wait for the last one 😂 Which one is your favorite?"]),
+    "4_animal": ("animal", "2", "#animals #nature #wildlife", ["Nature is truly unbelievable 🐾 Which shot amazed you most?"]),
+    "5_creepy": ("creepy", "5", "#scary #creepy #uncanny", ["Once you notice it, you'll get chills 😱 Comment when you see it!"]),
+    "6_lifehack": ("lifehack", "4", "#lifehacks #facts #tips", ["Save this before you forget! 💡 Which trick will you try?"]),
+    "7_before_after": ("before_after", "4", "#beforeandafter #transformation #satisfying", ["Wait until you see the transformation 🤯 Rate this 1-10!"]),
+    "8_satisfying": ("satisfying", "2", "#oddlysatisfying #perfectfit #amazing", ["My heart stopped for a second 😱 Watch till the end!"]),
+    "9_megalophobia": ("megalophobia", "5", "#megalophobia #space #nature", ["This makes you realize how small we really are 🌌👀"]),
+    "10_real_or_ai": ("real_or_ai", "1", "#realorai #aiart #quiz #brainteaser", ["REAL or AI? 🤖📸 Test your eyes! (Answer in comments in 3 days 👇)"]),
 }
 
 def make_bgm(path, dur, tid, sr=44100):
@@ -27,13 +26,13 @@ def make_bgm(path, dur, tid, sr=44100):
     CP = [[349.23,440.00,523.25],[392.00,493.88,587.33],[329.63,392.00,493.88],[440.00,523.25,659.25]]
     CS = [[261.63,329.63,392.00],[392.00,493.88,587.33],[440.00,523.25,659.25],[349.23,440.00,523.25]]
     TR = {
-        "1": ([659.25,783.99,880.00,783.99,783.99,880.00,987.77,880.00,783.99,659.25,587.33,659.25,880.00,783.99,659.25,0], CP, 0.25, "b", "m"),
-        "2": ([523.25,659.25,783.99,1046.50,987.77,783.99,587.33,783.99,880.00,659.25,523.25,659.25,698.46,880.00,783.99,659.25], CS, 0.25, "b", "e"),
-        "4": ([523.25,523.25,659.25,783.99,587.33,587.33,783.99,987.77,659.25,659.25,880.00,1046.50,880.00,783.99,659.25,587.33], CP, 0.25, "b", "m"),
-        "5": ([783.99,659.25,523.25,659.25,880.00,783.99,659.25,783.99,987.77,880.00,783.99,659.25,1046.50,880.00,783.99,0], CP, 0.375, "s", "e"),
-        "6": ([783.99,880.00,1046.50,880.00,783.99,659.25,783.99,0,880.00,987.77,1046.50,1174.66,1046.50,880.00,783.99,0], CS, 0.25, "b", "o"),
+        "1": ([659.25,783.99,880.00,783.99,783.99,880.00,987.77,880.00,783.99,659.25,587.33,659.25,880.00,783.99,659.25,0], CP, 0.25, "b"),
+        "2": ([523.25,659.25,783.99,1046.50,987.77,783.99,587.33,783.99,880.00,659.25,523.25,659.25,698.46,880.00,783.99,659.25], CS, 0.25, "b"),
+        "4": ([523.25,523.25,659.25,783.99,587.33,587.33,783.99,987.77,659.25,659.25,880.00,1046.50,880.00,783.99,659.25,587.33], CP, 0.25, "b"),
+        "5": ([783.99,659.25,523.25,659.25,880.00,783.99,659.25,783.99,987.77,880.00,783.99,659.25,1046.50,880.00,783.99,0], CP, 0.375, "s"),
+        "6": ([783.99,880.00,1046.50,880.00,783.99,659.25,783.99,0,880.00,987.77,1046.50,1174.66,1046.50,880.00,783.99,0], CS, 0.25, "b"),
     }
-    mel, chs, stp, bt, tm = TR.get(tid, TR["1"])
+    mel, chs, stp, bt = TR.get(tid, TR["1"])
     au, bl = np.zeros_like(t), stp * 4
     for bi, st in enumerate(np.arange(0, dur, bl)):
         ch = chs[bi % len(chs)]; s, e = int(st * sr), min(int((st + bl) * sr), len(t)); seg = t[s:e] - st
@@ -43,9 +42,7 @@ def make_bgm(path, dur, tid, sr=44100):
         f = mel[i % len(mel)]
         if f == 0: continue
         s, e = int(st * sr), min(int((st + stp) * sr), len(t)); seg = t[s:e] - st
-        env = np.exp(-6*seg)*(1-np.exp(-80*seg))
-        w = np.sin(2*np.pi*f*seg)+0.3*np.sin(4*np.pi*f*seg)
-        au[s:e] += 0.16 * env * w
+        au[s:e] += 0.16 * (np.exp(-6*seg)*(1-np.exp(-80*seg))) * (np.sin(2*np.pi*f*seg)+0.3*np.sin(4*np.pi*f*seg))
     fd = int(0.1 * sr); au[:fd] *= np.linspace(0, 1, fd); au[-fd:] *= np.linspace(1, 0, fd)
     with wave.open(path, "wb") as wf:
         wf.setnchannels(1); wf.setsampwidth(2); wf.setframerate(sr); wf.writeframes((np.clip(au, -1, 1) * 32767).astype(np.int16).tobytes())
@@ -77,16 +74,22 @@ def build_clip(path, dur, idx, tot, hook, is_long):
             draw_c(d, f"[ {idx+1} / {tot} ]", 145, fb, W, (56,189,248), 20); draw_c(d, hook, 215, fh, W, (255,240,80), 24)
             d.rounded_rectangle([140, 1545, 940, 1567], 11, fill=(51,65,85)); fw = int(800 * min(t/dur, 1.0))
             if fw > 8: d.rounded_rectangle([140, 1545, 140+fw, 1567], 11, fill=(56,189,248))
-            ft = "Comment what you saw first! 👇🔁" if (idx == tot-1 and t >= dur-2.5) else f"Keep watching... ({max(0.0, dur-t):.1f}s)"
+            ft = "Answer posted in comments in 3 days! 👇" if "REAL or AI" in hook else ("Comment what you saw first! 👇🔁" if (idx == tot-1 and t >= dur-2.5) else f"Keep watching... ({max(0.0, dur-t):.1f}s)")
             draw_c(d, ft, 1605, fs, W, (56,189,248) if "👇" in ft else (248,250,252), 30)
         return np.array(b)
     return VideoClip(fn, duration=dur)
 
-def exp(v, bname, bid, hk, tg):
+def exp(v, bname, bid, hk, tg, ans_list=None):
     make_bgm("b.wav", v.duration, bid); v.with_audio(AudioFileClip("b.wav")).write_videofile(f"{bname}.mp4", fps=FPS, codec="libx264", audio_codec="aac", preset="fast")
-    aff = f"\n🔥 Cool Mind-Bending Gadgets: {AFF_LINK}" if AFF_LINK else ""
+    extra = "\n📌 Correct answer will be posted in the comments in 3 days!" if ans_list else ""
+    pin_link = AFF_LINK or YT_LONG_LINK
     with open(f"{bname}.txt", "w", encoding="utf-8") as f:
-        f.write(f"{hk}\n{tg} #shorts #viral{aff}\n")
+        f.write(f"{hk}{extra}\n{tg} #shorts #viral\nLINK:{pin_link}\n")
+    if ans_list:
+        q = json.load(open("quiz_queue.json")) if os.path.exists("quiz_queue.json") else []
+        reveal_at = (datetime.now(timezone.utc) + timedelta(days=3)).isoformat()
+        q.append({"video_base": os.path.basename(bname), "reveal_at": reveal_at, "answer_text": "🚨 ANSWER REVEAL 🚨\n" + " | ".join(ans_list) + "\nHow many did you get right? 👇", "posted": {}})
+        json.dump(q, open("quiz_queue.json", "w"), indent=2)
 
 def main():
     mode, ssec, lsec = os.environ.get("VIDEO_MODE", "short"), float(os.environ.get("SHORT_SEC_PER_IMAGE", "8")), float(os.environ.get("LONG_SEC_PER_IMAGE", "25"))
@@ -96,13 +99,11 @@ def main():
         fls = sorted([f for e in ("*.png","*.jpg","*.jpeg","*.webp","*.gif") for f in glob.glob(os.path.join(fld, e))])
         if not fls: continue
         hk = random.choice(hks)
-        if mode == "short":
-            ch = fls[:3]
-            exp(concatenate_videoclips([build_clip(p, ssec, k, len(ch), hk, False) for k, p in enumerate(ch)], method="compose"), f"outputs/SHORT_{lbl}_{dt}", bid, hk, tg)
-            used_files.extend(ch)
-        elif mode == "tiktok_1min":
-            nd = max(1, int(62 // ssec) + 1); ch = fls[:nd]
-            exp(concatenate_videoclips([build_clip(p, ssec, k, len(ch), hk, False) for k, p in enumerate(ch)], method="compose"), f"outputs/TIKTOK1MIN_{lbl}_{dt}", bid, hk, tg)
+        if mode in ("short", "tiktok_1min"):
+            cnt_need = 3 if mode == "short" else max(1, int(62 // ssec) + 1)
+            ch = fls[:cnt_need]; prefix = "SHORT" if mode == "short" else "TIKTOK1MIN"
+            ans = [f"#{k+1}: {'AI Generated 🤖' if os.path.basename(p).startswith('AI_') else 'Real Photo 📸'}" for k, p in enumerate(ch)] if fld == "10_real_or_ai" else None
+            exp(concatenate_videoclips([build_clip(p, ssec, k, len(ch), hk, False) for k, p in enumerate(ch)], method="compose"), f"outputs/{prefix}_{lbl}_{dt}", bid, hk, tg, ans)
             used_files.extend(ch)
         elif mode == "long_each":
             exp(concatenate_videoclips([build_clip(p, lsec, k, len(fls), hk, True) for k, p in enumerate(fls)], method="compose"), f"outputs/LONG16x9_{lbl}_{dt}", bid, hk, tg)
