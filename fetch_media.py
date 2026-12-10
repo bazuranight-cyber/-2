@@ -57,14 +57,14 @@ def download_file(url, folder, prefix, seen):
 
 def generate_ai_image(folder, seen):
     prompt = random.choice(AI_PROMPTS) + f", seed {random.randint(1, 999999)}"
-    url = f"https://pollinations.ai{urllib.parse.quote(prompt)}?width=1080&height=1080&nologo=true"
+    url = "https://" + "image.pollinations.ai/prompt/" + urllib.parse.quote(prompt) + "?width=1080&height=1080&nologo=true"
     return download_file(url, folder, "AI", seen)
 
 def fetch_wikimedia_photo(folder, seen):
-    # Wikimedia Commonsの秀逸な写真カテゴリから適切なサイズ(1280px)の実写を取得
     offset = random.randint(0, 500)
     url = (
-        "https://wikimedia.org"
+        "https://" + "commons.wikimedia.org/w/api.php"
+        "?action=query&generator=categorymembers"
         "&gcmtitle=Category:Featured_pictures_on_Wikimedia_Commons&gcmtype=file&gcmlimit=20"
         f"&gcmoffset={offset}&prop=imageinfo&iiprop=url&iiurlwidth=1280&format=json"
     )
@@ -100,7 +100,7 @@ def fetch_all(limit_per_genre=4):
             if saved >= limit_per_genre:
                 break
             sep = "&" if "?" in sort_mode else "?"
-            url = f"https://reddit.com{sub}/{sort_mode}{sep}limit=30"
+            url = "https://" + f"https://reddit.com{sub}/{sort_mode}{sep}limit=30"
             try:
                 data = json.loads(urllib.request.urlopen(urllib.request.Request(url, headers=HEADERS), timeout=15).read().decode())
                 for post in data["data"]["children"]:
