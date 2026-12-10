@@ -1,4 +1,4 @@
-import os, glob, json, time, random, urllib.request, urllib.parse, xml.etree.ElementTree as ET
+import os, glob, json, time, uuid, random, urllib.request, urllib.parse, xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 import tweepy
 
@@ -65,17 +65,22 @@ def post_trend_news():
         cli = tweepy.Client(consumer_key=os.environ["X_API_KEY"], consumer_secret=os.environ["X_API_SECRET"], access_token=os.environ["X_ACCESS_TOKEN"], access_token_secret=os.environ["X_ACCESS_SECRET"])
         cli.create_tweet(text=msg[:275])
     post_threads_text(msg)
-
 def post_fb_reel(vid, desc, q_item=None):
     pid, tok = os.environ.get("FB_PAGE_ID"), os.environ.get("FB_ACCESS_TOKEN")
     if not pid or not tok: return None
     r1 = json.loads(urllib.request.urlopen(urllib.request.Request(f"https://facebook.com{pid}/video_reels", data=json.dumps({"upload_phase": "start", "access_token": tok}).encode(), headers={"Content-Type": "application/json"})).read())
     vid_id = r1["video_id"]
     urllib.request.urlopen(urllib.request.Request(f"https://facebook.com{vid_id}", data=open(vid, "rb").read(), headers={"Authorization": f"OAuth {tok}", "offset": "0", "file_size": str(os.path.getsize(vid))}))
+    time.sleep(15)
     urllib.request.urlopen(urllib.request.Request(f"https://facebook.com{pid}/video_reels?access_token={tok}&video_id={vid_id}&upload_phase=finish&video_state=PUBLISHED&description={urllib.parse.quote(desc)}", method="POST"))
     if q_item is not None: q_item["posted"]["fb_id"] = vid_id
     mc = get_monetize_comment()
-    if mc: urllib.request.urlopen(urllib.request.Request(f"https://facebook.com{vid_id}/comments?message={urllib.parse.quote(mc)}&access_token={tok}", method="POST"))
+    if mc:
+        time.sleep(10)
+        try:
+            urllib.request.urlopen(urllib.request.Request(f"https://facebook.com{vid_id}/comments?message={urllib.parse.quote(mc)}&access_token={tok}", method="POST"))
+        except Exception as e:
+            print("FB comment skipped:", e)
     try:
         info = json.loads(urllib.request.urlopen(f"https://facebook.com{vid_id}?fields=source&access_token={tok}").read())
         return info.get("source")
@@ -85,6 +90,14 @@ def post_pinterest(vid, title, link):
     tok, bid = os.environ.get("PINTEREST_TOKEN"), os.environ.get("PINTEREST_BOARD_ID")
     if not tok or not bid: return
     reg = json.loads(urllib.request.urlopen(urllib.request.Request("https://pinterest.com", data=json.dumps({"media_type": "video"}).encode(), headers={"Authorization": f"Bearer {tok}", "Content-Type": "application/json"})).read())
+    bnd = uuid.uuid4().hex
+    body = bytearray()
+    for k, v in reg.get("upload_parameters", {}).items():
+        body.extend(f"--{bnd}\r\nContent-Disposition: form-data; name=\"{k}\"\r\n\r\n{v}\r\n".encode())
+    body.extend(f"--{bnd}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"video.mp4\"\r\nContent-Type: video/mp4\r\n\r\n".encode())
+    body.extend(open(vid, "rb").read() + f"\r\n--{bnd}--\r\n".encode())
+    urllib.request.urlopen(urllib.request.Request(reg["upload_url"], data=bytes(body), headers={"Content-Type": f"multipart/form-data; boundary={bnd}"}))
+    time.sleep(15)
     payload = {"board_id": bid, "title": title[:95], "description": title, "media_source": {"source_type": "video_id", "media_id": reg["media_id"]}}
     if link: payload["link"] = link
     urllib.request.urlopen(urllib.request.Request("https://pinterest.com", data=json.dumps(payload).encode(), headers={"Authorization": f"Bearer {tok}", "Content-Type": "application/json"}))
@@ -103,14 +116,17 @@ def check_quiz_reveals():
     for item in q:
         if item.get("done") or now < datetime.fromisoformat(item["reveal_at"]): continue
         ans = item["answer_text"]
-        if "x_id" in item["posted"] and os.environ.get("X_API_KEY"):
-            cli = tweepy.Client(consumer_key=os.environ["X_API_KEY"], consumer_secret=os.environ["X_API_SECRET"], access_token=os.environ["X_ACCESS_TOKEN"], access_token_secret=os.environ["X_ACCESS_SECRET"])
-            cli.create_tweet(text=ans[:275], in_reply_to_tweet_id=item["posted"]["x_id"])
-        if "fb_id" in item["posted"] and os.environ.get("FB_ACCESS_TOKEN"):
-            urllib.request.urlopen(urllib.request.Request(f"https://facebook.com{item['posted']['fb_id']}/comments?message={urllib.parse.quote(ans)}&access_token={os.environ['FB_ACCESS_TOKEN']}", method="POST"))
-        if "threads_id" in item["posted"]:
-            post_threads_text(ans, reply_to=item["posted"]["threads_id"])
-        item["done"] = True
+        try:
+            if "x_id" in item["posted"] and os.environ.get("X_API_KEY"):
+                cli = tweepy.Client(consumer_key=os.environ["X_API_KEY"], consumer_secret=os.environ["X_API_SECRET"], access_token=os.environ["X_ACCESS_TOKEN"], access_token_secret=os.environ["X_ACCESS_SECRET"])
+                cli.create_tweet(text=ans[:275], in_reply_to_tweet_id=item["posted"]["x_id"])
+            if "fb_id" in item["posted"] and os.environ.get("FB_ACCESS_TOKEN"):
+                urllib.request.urlopen(urllib.request.Request(f"https://facebook.com{item['posted']['fb_id']}/comments?message={urllib.parse.quote(ans)}&access_token={os.environ['FB_ACCESS_TOKEN']}", method="POST"))
+            if "threads_id" in item["posted"]:
+                post_threads_text(ans, reply_to=item["posted"]["threads_id"])
+            item["done"] = True
+        except Exception as e:
+            print("Quiz reveal error:", e)
     json.dump(q, open("quiz_queue.json", "w"), indent=2)
 
 if __name__ == "__main__":
