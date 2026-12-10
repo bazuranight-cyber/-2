@@ -1,6 +1,14 @@
-import os, glob, json, random, urllib.request, xml.etree.ElementTree as ET
+import os, glob, json, random, urllib.request, urllib.parse, xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 import tweepy
+
+def get_monetize_comment():
+    aff = os.environ.get("AMAZON_AFFILIATE_URL", "")
+    ext = os.environ.get("EXTRA_MONETIZE_URL", "")
+    parts = []
+    if aff: parts.append(f"🔥 Mind-Bending Gadgets & Gear:\n{aff}")
+    if ext: parts.append(f"🎁 More Viral Finds & Links:\n{ext}")
+    return "\n\n".join(parts)
 
 def post_x_video(vid, text, q_item=None):
     ck, cs, at, ats = os.environ["X_API_KEY"], os.environ["X_API_SECRET"], os.environ["X_ACCESS_TOKEN"], os.environ["X_ACCESS_SECRET"]
@@ -8,16 +16,14 @@ def post_x_video(vid, text, q_item=None):
     cli = tweepy.Client(consumer_key=ck, consumer_secret=cs, access_token=at, access_token_secret=ats)
     m = api.media_upload(filename=vid, media_category="tweet_video")
     res = cli.create_tweet(text=text[:275], media_ids=[m.media_id])
-    if q_item is not None: q_item["posted"]["x_id"] = str(res.data["id"])
+    tid = str(res.data["id"])
+    if q_item is not None: q_item["posted"]["x_id"] = tid
+    mc = get_monetize_comment()
+    if mc: cli.create_tweet(text=mc[:275], in_reply_to_tweet_id=tid)
 
 def post_x_trend():
     if not os.environ.get("X_API_KEY"): return
-    feeds = [
-        "https://google.com",
-        "https://reddit.com",
-        "https://reddit.com",
-        "https://sciencedaily.com"
-    ]
+    feeds = ["https://google.com", "https://reddit.com", "https://reddit.com"]
     random.shuffle(feeds)
     topics = []
     for u in feeds:
@@ -41,6 +47,8 @@ def post_fb_reel(vid, desc, q_item=None):
     urllib.request.urlopen(urllib.request.Request(f"https://facebook.com{vid_id}", data=open(vid, "rb").read(), headers={"Authorization": f"OAuth {tok}", "offset": "0", "file_size": str(os.path.getsize(vid))}))
     urllib.request.urlopen(urllib.request.Request(f"https://facebook.com{pid}/video_reels?access_token={tok}&video_id={vid_id}&upload_phase=finish&video_state=PUBLISHED&description={urllib.parse.quote(desc)}", method="POST"))
     if q_item is not None: q_item["posted"]["fb_id"] = vid_id
+    mc = get_monetize_comment()
+    if mc: urllib.request.urlopen(urllib.request.Request(f"https://facebook.com{vid_id}/comments?message={urllib.parse.quote(mc)}&access_token={tok}", method="POST"))
 
 def post_pinterest(vid, title, link):
     tok, bid = os.environ.get("PINTEREST_TOKEN"), os.environ.get("PINTEREST_BOARD_ID")
@@ -55,8 +63,7 @@ def post_tiktok(vid, title):
     if not tok: return
     sz = os.path.getsize(vid)
     init = json.loads(urllib.request.urlopen(urllib.request.Request("https://tiktokapis.com", data=json.dumps({"source_info": {"source": "FILE_UPLOAD", "video_size": sz, "chunk_size": sz, "total_chunk_count": 1}}).encode(), headers={"Authorization": f"Bearer {tok}", "Content-Type": "application/json; charset=UTF-8"})).read())
-    up_url = init["data"]["upload_url"]
-    urllib.request.urlopen(urllib.request.Request(up_url, data=open(vid, "rb").read(), method="PUT", headers={"Content-Range": f"bytes 0-{sz-1}/{sz}", "Content-Type": "video/mp4"}))
+    urllib.request.urlopen(urllib.request.Request(init["data"]["upload_url"], data=open(vid, "rb").read(), method="PUT", headers={"Content-Range": f"bytes 0-{sz-1}/{sz}", "Content-Type": "video/mp4"}))
 
 def check_quiz_reveals():
     if not os.path.exists("quiz_queue.json"): return
@@ -76,8 +83,7 @@ def check_quiz_reveals():
 if __name__ == "__main__":
     mode = os.environ.get("RUN_MODE", "all")
     check_quiz_reveals()
-    if mode == "trend":
-        post_x_trend()
+    if mode == "trend": post_x_trend()
     else:
         q = json.load(open("quiz_queue.json")) if os.path.exists("quiz_queue.json") else []
         shorts = glob.glob("outputs/SHORT_*.mp4")
@@ -93,6 +99,5 @@ if __name__ == "__main__":
         tks = glob.glob("outputs/TIKTOK1MIN_*.mp4")
         if tks:
             tv = random.choice(tks)
-            t_txt = open(tv.replace(".mp4", ".txt"), encoding="utf-8").read().splitlines()[0]
-            post_tiktok(tv, t_txt)
+            post_tiktok(tv, open(tv.replace(".mp4", ".txt"), encoding="utf-8").read().splitlines()[0])
         if q: json.dump(q, open("quiz_queue.json", "w"), indent=2)
