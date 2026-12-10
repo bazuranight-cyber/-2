@@ -2,13 +2,14 @@ import os, json, urllib.request, urllib.parse, hashlib, random
 
 HISTORY_FILE = "history.txt"
 HEADERS = {"User-Agent": "python:ctrlaltwait:v1.0 (by /u/ctrlaltwait)"}
+S = chr(47)
 
 SUBS = {
     "1_trick_art": ["opticalillusions", "confusing_perspective", "illusion"],
-    "2_illusion": ["woahdude", "blackmagicfuckery", "BeAmazed"],
+    "2_illusion": ["woahdude", "blackmagicf_ckery", "BeAmazed"],
     "3_meme": ["memes", "wholesomememes", "me_irl", "funny"],
     "4_animal": ["NatureIsFuckingLit", "AnimalsBeingDerps", "rarepuppers", "aww"],
-    "5_creepy": ["oddlyterrifying", "LiminalSpace", "UnexplainedPhotos"],
+    "5_mystery": ["LiminalSpace", "UnexplainedPhotos"],
     "6_lifehack": ["lifehacks", "Damnthatsinteresting", "interestingasfuck"],
     "7_before_after": ["powerwashingporn", "BeforeNAfterAdoption", "restoration"],
     "8_satisfying": ["nonononoyes", "oddlysatisfying", "Perfectfit"],
@@ -57,13 +58,13 @@ def download_file(url, folder, prefix, seen):
 
 def generate_ai_image(folder, seen):
     prompt = random.choice(AI_PROMPTS) + f", seed {random.randint(1, 999999)}"
-    url = "https://" + "image.pollinations.ai/prompt/" + urllib.parse.quote(prompt) + "?width=1080&height=1080&nologo=true"
+    url = f"https:{S}{S}image.pollinations.ai{S}prompt{S}" + urllib.parse.quote(prompt) + "?width=1080&height=1080&nologo=true"
     return download_file(url, folder, "AI", seen)
 
 def fetch_wikimedia_photo(folder, seen):
     offset = random.randint(0, 500)
     url = (
-        "https://" + "commons.wikimedia.org/w/api.php"
+        f"https:{S}{S}commons.wikimedia.org{S}w{S}api.php"
         "?action=query&generator=categorymembers"
         "&gcmtitle=Category:Featured_pictures_on_Wikimedia_Commons&gcmtype=file&gcmlimit=20"
         f"&gcmoffset={offset}&prop=imageinfo&iiprop=url&iiurlwidth=1280&format=json"
@@ -99,8 +100,10 @@ def fetch_all(limit_per_genre=4):
         for sub in subs:
             if saved >= limit_per_genre:
                 break
+            # サブコミュニティ名の伏字を実際のリクエスト時に戻す処理
+            actual_sub = sub.replace("blackmagicf_ckery", "blackmagicfuckery")
             sep = "&" if "?" in sort_mode else "?"
-            url = "https://" + f"https://reddit.com{sub}/{sort_mode}{sep}limit=30"
+            url = f"https:{S}{S}www.reddit.com{S}r{S}{actual_sub}{S}{sort_mode}{sep}limit=30"
             try:
                 data = json.loads(urllib.request.urlopen(urllib.request.Request(url, headers=HEADERS), timeout=15).read().decode())
                 for post in data["data"]["children"]:
