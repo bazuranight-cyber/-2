@@ -58,11 +58,14 @@ def generate_ai_image(folder, seen):
     url = f"https://pollinations.ai{urllib.parse.quote(prompt)}?width=1080&height=1080&nologo=true"
     return download_file(url, folder, "AI", seen)
 
-def fetch_wikimedia(folder, seen):
+def fetch_wikimedia_photo(folder, seen):
+    # 秀逸な写真（Featured pictures）カテゴリから高品質な実写のみ取得
     url = "https://wikimedia.org"
     try:
         data = json.loads(urllib.request.urlopen(urllib.request.Request(url, headers=HEADERS), timeout=15).read().decode())
-        for p in data.get("query", {}).get("pages", {}).values():
+        pages = list(data.get("query", {}).get("pages", {}).values())
+        random.shuffle(pages)
+        for p in pages:
             iurl = p.get("imageinfo", [{}])[0].get("url", "")
             if iurl.lower().endswith((".jpg", ".jpeg", ".png")):
                 if download_file(iurl, folder, "REAL", seen):
@@ -76,10 +79,11 @@ def fetch_all(limit_per_genre=4):
     sort_mode = random.choice(["hot", "top?t=week", "top?t=month", "top?t=all"])
     for folder, subs in SUBS.items():
         os.makedirs(folder, exist_ok=True)
-        saved = 0
+        saved, tries = 0, 0
         if folder == "10_real_or_ai":
-            while saved < limit_per_genre:
-                ok = generate_ai_image(folder, seen) if random.random() < 0.5 else fetch_wikimedia(folder, seen)
+            while saved < limit_per_genre and tries < 25:
+                tries += 1
+                ok = generate_ai_image(folder, seen) if random.random() < 0.5 else fetch_wikimedia_photo(folder, seen)
                 if ok: saved += 1
             continue
         random.shuffle(subs)
